@@ -215,6 +215,8 @@ button{font:inherit;color:inherit;cursor:pointer}
 .calday.today{border-color:var(--accent)}
 .calday.on{background:var(--accent);color:var(--accent-ink)}
 .decrow{flex-wrap:wrap!important;overflow:visible!important}
+.lrow .seg{min-height:38px;min-width:46px}
+.lrow #listMore{margin-left:10px}
 .decmk{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:2px 12px;margin:4px 0 8px}
 @media (max-width:899px){.decrow>.rowlbl{flex-basis:100%}#decOpts{flex-wrap:wrap;overflow:visible}#decOpts>.rowlbl{display:none}}
 .decitem{display:inline-flex;flex:none}
@@ -533,8 +535,6 @@ body.modal-lock{overflow:hidden}
         <button class="tb" type="button" data-t="lines" data-p="sortd" title="В обратном алфавитном порядке. Пустые строки убираются">Я → А</button>
         <button class="tb" type="button" data-t="lines" data-p="uniq" title="Повторяющиеся строки убираются, остаётся первая">Без дублей</button>
         <button class="tb" type="button" data-t="lines" data-p="rev" title="Последняя строка становится первой">Обратный порядок</button>
-        <button class="tb" type="button" data-t="lines" data-p="num" title="1. 2. 3. — пустые строки не нумеруются">Нумерация</button>
-        <button class="tb" type="button" data-t="lines" data-p="unnum" title="Убрать «1.», «2)», «- », «•» в начале строк">Без нумерации</button>
         <button class="tb" type="button" data-t="lines" data-p="merge" title="Одинаковые позиции — в одну, количество складывается: «Болт М8 — 4 шт» + «Болт М8 — 2 шт» → «Болт М8 — 6 шт». Понимает и таблицы из Excel">Свести позиции</button>
         <button class="tb" type="button" id="filterBtn" data-id="lines:filter" title="Оставить или убрать строки, где есть слово или маска">Фильтр…</button>
         <button class="tb" type="button" id="cmpBtn" data-id="lines:cmp" title="Что есть в одном списке и нет в другом — порядок строк не важен">Сравнить списки…</button>
@@ -542,13 +542,18 @@ body.modal-lock{overflow:hidden}
         <button class="tb" type="button" id="splitBtn" data-id="lines:split" title="Разбить текст по знаку на отдельные строки">Разбить по…</button>
         <button class="tb" type="button" id="affixBtn" data-id="lines:affix" title="Добавить текст в начало и/или конец каждой строки">Префикс / суффикс…</button>
       </div>
-      <div class="tbtns">
-        <span class="rowlbl">Список</span>
-        <button class="tb" type="button" id="listBtn" data-id="lines:list" title="Маркеры (1. 1) а) — •), знаки в конце строк (; и . в последней), первая буква, вложенные пункты, переносы внутри пункта">Оформить список…</button>
-        <button class="tb" type="button" data-lst="tt" data-id="lines:list-tt" title="1. Текст с прописной. — как технические требования на чертеже">1. Пункт.</button>
-        <button class="tb" type="button" data-lst="enum" data-id="lines:list-enum" title="— текст со строчной; последний — с точкой">— пункт;</button>
-        <button class="tb" type="button" data-lst="abc" data-id="lines:list-abc" title="а) текст со строчной; последний — с точкой">а) пункт;</button>
-        <button class="tb" type="button" data-lst="plain" data-id="lines:list-plain" title="Убрать маркеры и знаки в конце, перенесённые строки склеить">Без маркеров</button>
+      <div class="srow lrow">
+        <span class="rowlbl">Маркер</span>
+        <button class="seg" type="button" data-lk="m1" data-lv="1." data-id="lines:list-m1-1." title="1. 2. 3.">1.</button><button class="seg" type="button" data-lk="m1" data-lv="1)" data-id="lines:list-m1-1)" title="1) 2) 3)">1)</button><button class="seg" type="button" data-lk="m1" data-lv="а)" data-id="lines:list-m1-а)" title="а) б) в) — буквы без ё, з, й, о, ч, ъ, ы, ь">а)</button><button class="seg" type="button" data-lk="m1" data-lv="—" data-id="lines:list-m1-—" title="Тире">—</button><button class="seg" type="button" data-lk="m1" data-lv="•" data-id="lines:list-m1-•" title="Точка-маркер">•</button><button class="seg" type="button" data-lk="m1" data-lv="none" data-id="lines:list-m1-none" title="Убрать маркеры (1. 2) а) - • —)">без</button><button class="seg" type="button" data-lk="m1" data-lv="keep" data-id="lines:list-m1-keep" title="Маркеры не менять">как есть</button>
+        <button class="seg" type="button" id="listMore" title="Маркер вложенных пунктов, пустые строки, отступ">Ещё…</button>
+      </div>
+      <div class="srow lrow">
+        <span class="rowlbl">В конце</span>
+        <button class="seg" type="button" data-lk="end" data-lv=";." data-id="lines:list-end-;." title="«;» у всех, «.» у последнего">; … .</button><button class="seg" type="button" data-lk="end" data-lv=",." data-id="lines:list-end-,." title="«,» у всех, «.» у последнего">, … .</button><button class="seg" type="button" data-lk="end" data-lv="." data-id="lines:list-end-." title="«.» у всех">.</button><button class="seg" type="button" data-lk="end" data-lv="none" data-id="lines:list-end-none" title="Убрать знаки в конце строк">без</button><button class="seg" type="button" data-lk="end" data-lv="keep" data-id="lines:list-end-keep" title="Знаки в конце не менять">как есть</button>
+      </div>
+      <div class="srow lrow">
+        <span class="rowlbl">Буква</span>
+        <button class="seg" type="button" data-lk="cap" data-lv="auto" data-id="lines:list-cap-auto" title="После «1.» — с прописной, после «1)», «а)», «—», «•» — со строчной">по правилу</button><button class="seg" type="button" data-lk="cap" data-lv="upper" data-id="lines:list-cap-upper" title="Первая буква пунктов — прописная">Прописная</button><button class="seg" type="button" data-lk="cap" data-lv="lower" data-id="lines:list-cap-lower" title="Первая буква пунктов — строчная (ГОСТ, PDF не трогаются)">строчная</button><button class="seg" type="button" data-lk="cap" data-lv="keep" data-id="lines:list-cap-keep" title="Первую букву не менять">как есть</button>
       </div>
     </div>
     <div class="tgroup" data-g="anon">
@@ -817,7 +822,7 @@ body.modal-lock{overflow:hidden}
 (() => {
 'use strict';
 
-const APP_VERSION = '2026-12-05.1';
+const APP_VERSION = '2026-12-05.2';
 const KEY = 'text-tools-v1';          // единственный ключ хранилища этого приложения
 // DOC/WIN — документ и окно, где сейчас показан интерфейс: основное окно или мини-окно поверх всех окон.
 // После переноса в мини-окно элементы живут в его документе, поэтому интерфейс обращается к DOC/WIN, а не к document/window.
@@ -2861,7 +2866,7 @@ function updSel() {
   if (sel) $('#selText').textContent = 'Выделено ' + (sel.b - sel.a) + ' симв. — команда изменит только их (видно в «Результате»)';
   updFrInfo();
 }
-function after() { recompute(); renderSteps(); updCounts(); updSel(); updUndo(); save(); try { updFn(); syncAnon(); } catch (e) { /* ещё не готово */ } }
+function after() { recompute(); renderSteps(); try { paintList(); } catch (e) { /* ещё не готово */ } updCounts(); updSel(); updUndo(); save(); try { updFn(); syncAnon(); } catch (e) { /* ещё не готово */ } }
 
 /* ---------- отмена и повтор: текст + шаги ---------- */
 const hist = [];
@@ -3888,7 +3893,7 @@ const KW = {
   fio: 'фио инициалы фамилия имя отчество', dim: 'размеры', 'dim:x': 'умножить крестик размер', 'dim:dia': 'диаметр', 'dim:sym': 'плюс минус градус допуск',
   'lines:merge': 'свести сложить количество одинаковые позиции спецификация заявка сумма', 'lines:filter': 'фильтр оставить убрать строки содержащие поиск', 'lines:cmp': 'сравнить списки разница excel',
   'fix:md': 'ответ ии нейросеть chatgpt claude markdown разметка звездочки', anon: 'обезличить скрыть личные данные ии нейросеть персональные', 'anon:back': 'вернуть данные',
-  'lines:list': 'оформить список маркеры нумерация перечисление точка с запятой пункты вложенные', 'lines:list-tt': 'технические требования пункты точка нумерация', 'lines:list-enum': 'перечисление тире точка с запятой', 'lines:list-abc': 'буквы а) б) в) перечисление', 'lines:list-plain': 'убрать маркеры нумерацию без маркеров',
+  'lines:list-m1-1.': 'список нумерация маркер 1.', 'lines:list-m1-none': 'без нумерации убрать маркеры списка', 'lines:list-end-;.': 'точка с запятой в конце строк перечисление', 'lines:list-cap-lower': 'строчная первая буква списка',
   'lines:wsep_': 'подчёркивание подчеркивание нижнее соединить слова пробелы имя файла табель', 'lines:wsep-': 'дефис соединить слова пробелы', 'lines:wsep0': 'слитно убрать пробелы между словами', 'lines:wsep': 'соединить слова свой знак разделитель',
   'dim:mm2m': 'миллиметры метры', 'dim:m2mm': 'метры миллиметры', 'lines:join': 'склеить объединить в строку через запятую', 'lines:split': 'разбить разделить на строки столбик'
 };
@@ -4545,13 +4550,11 @@ winOn('resize', () => { if (!marksBox.hidden) placeMarks(); });
 renderMarks();
 
 /* ---------- Строки: оформить список ---------- */
-const LIST_PRESETS = {
-  tt: { m1: '1.', m2: '1.1', end: '.', cap: 'auto', empty: 'skip', ind: 'tab' },
-  enum: { m1: '—', m2: '•', end: ';.', cap: 'auto', empty: 'skip', ind: 'tab' },
-  abc: { m1: 'а)', m2: '—', end: ';.', cap: 'auto', empty: 'skip', ind: 'tab' },
-  plain: { m1: 'none', m2: 'none', end: 'none', cap: 'keep', empty: 'skip', ind: 'none' } };
+// новый шаг «Список» начинается с «как есть»: меняется только то, что нажали; вложенные, пустые строки, отступ — из «Ещё…»
+const LIST_DEF = { m1: 'keep', m2: 'а)', end: 'keep', cap: 'keep', empty: 'skip', ind: 'tab' };
+const LIST_MORE = ['m2', 'empty', 'ind'];
 async function listDialog(cur) {
-  const c = Object.assign({}, LIST_PRESETS.enum, cur || state.ui.list || {});
+  const c = Object.assign({}, LIST_DEF, state.ui.list || {}, cur || {});
   const MK = [['1.', '1.  2.  3.'], ['1)', '1)  2)  3)'], ['а)', 'а)  б)  в)'], ['—', '—  тире'], ['–', '–  короткое тире'], ['-', '-  дефис'], ['•', '•  точка-маркер'], ['none', 'без маркера'], ['keep', 'не менять']];
   const v = await formDialog('Оформить список', [
     { key: 'm1', label: 'Маркер пунктов', type: 'select', value: c.m1, options: MK },
@@ -4565,16 +4568,46 @@ async function listDialog(cur) {
   return { m1: v.m1, m2: v.m2, end: v.end, cap: v.cap, empty: v.empty, ind: v.ind };
 }
 function listLabel(p) {
-  const mk = { none: 'без маркера', keep: '' }[p.m1] ?? p.m1;
-  const end = { ';.': ' …;', ',.': ' …,', '.': ' ….', none: '', keep: '' }[p.end];
-  return 'Список: ' + (mk + end).trim();
+  const parts = [];
+  if (p.m1 !== 'keep') parts.push(p.m1 === 'none' ? 'без маркеров' : p.m1);
+  if (p.end !== 'keep') parts.push({ ';.': '; … .', ',.': ', … .', '.': '. у всех', none: 'без знаков' }[p.end]);
+  if (p.cap !== 'keep') parts.push({ auto: 'буква по правилу', upper: 'Прописная', lower: 'строчная' }[p.cap]);
+  return 'Список: ' + (parts.join(', ') || 'как есть');
 }
-bindCmd($('#listBtn'), async sel => {
-  const v = await listDialog(); if (!v) return;
-  state.ui.list = v; save();
-  doOp('lines', { k: 'list', ...v }, sel);
+// последний шаг — «Список» (на том же куске)? Тогда нажатие меняет его, а не добавляет новый
+function lastList(sel) {
+  const s = state.steps[state.steps.length - 1];
+  if (!s || s.off || s.type !== 'lines' || !s.p || s.p.k !== 'list') return null;
+  const r = sel && sel.b <= state.text.length ? [sel.a, sel.b] : null;
+  return JSON.stringify(s.r || null) === JSON.stringify(r) || (s.r && !r) ? s : null;
+}
+function listSet(ch, sel) {
+  const s = lastList(sel);
+  if (s) {
+    const p = { ...s.p, ...ch }, before = JSON.stringify(s.p);
+    if (JSON.stringify(p) === before) return;
+    s.p = p; commit(); after(); toast('✓ ' + stepLabel(s));
+    return;
+  }
+  doOp('lines', { k: 'list', ...LIST_DEF, ...pickMore(), ...ch }, sel);
+}
+const pickMore = () => Object.fromEntries(LIST_MORE.filter(k => state.ui.list && state.ui.list[k]).map(k => [k, state.ui.list[k]]));
+function paintList() {   // подсветка: настройки последнего шага «Список», иначе «как есть»
+  const s = lastList(null), p = s ? s.p : LIST_DEF;
+  DOC.querySelectorAll('[data-lk]').forEach(b => b.classList.toggle('on', p[b.dataset.lk] === b.dataset.lv));
+}
+DOC.querySelectorAll('[data-lk]').forEach(b => bindCmd(b, sel => listSet({ [b.dataset.lk]: b.dataset.lv }, sel)));
+$('#listMore').addEventListener('click', async () => {
+  const s = lastList(null), c = Object.assign({}, LIST_DEF, state.ui.list || {}, s ? s.p : {});
+  const v = await formDialog('Список: ещё', [
+    { key: 'm2', label: 'Маркер вложенных пунктов', type: 'select', value: c.m2, options: [['1.1', '1.1  1.2  (номер родителя)'], ['1.', '1.  2.  3.'], ['1)', '1)  2)  3)'], ['а)', 'а)  б)  в)'], ['—', '—  тире'], ['•', '•  точка-маркер'], ['none', 'без маркера'], ['keep', 'как есть']] },
+    { key: 'empty', label: 'Пустая строка', type: 'select', value: c.empty, options: [['skip', 'нумерация продолжается'], ['restart', 'новый список — нумерация с начала']] },
+    { key: 'ind', label: 'Отступ вложенных пунктов', type: 'select', value: c.ind, options: [['tab', 'табуляция'], ['sp', '4 пробела'], ['none', 'без отступа']] }], s ? 'Применить' : 'Запомнить',
+    { msg: 'Вложенные пункты определяются по отступу, по номерам 1.1 или по смене маркера (1. → а)). Пункт, за которым идут вложенные, получает двоеточие.' + (s ? '' : ' Настройки применятся к следующему списку.') });
+  if (!v) return;
+  state.ui.list = Object.assign({}, state.ui.list || {}, v); save();
+  if (s) { s.p = { ...s.p, ...v }; commit(); after(); toast('✓ ' + stepLabel(s)); }
 });
-DOC.querySelectorAll('[data-lst]').forEach(b => bindCmd(b, sel => doOp('lines', { k: 'list', ...LIST_PRESETS[b.dataset.lst] }, sel)));
 
 /* ---------- Строки: фильтр ---------- */
 bindCmd($('#filterBtn'), async sel => {

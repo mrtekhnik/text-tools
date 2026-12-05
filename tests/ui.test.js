@@ -75,13 +75,31 @@ const stepLabels = page => page.$$eval('#steps .step', ns => ns.map(n => n.first
   const lc = await browser.newContext({viewport: {width: 1400, height: 900}}); const L = await lc.newPage(); watch(L, 'list');
   await L.goto(URL); await L.waitForSelector('#tools .ttab');
   await setText(L, '- Болт М8\n- Гайка М8\n- Шайба 8, ГОСТ\n11371');
-  await L.click('.ttab[data-g="lines"]'); await L.click('[data-lst="enum"]');
-  eq('список: — пункт;', await outVal(L), '— болт М8;\n— гайка М8;\n— шайба 8, ГОСТ 11371.');
-  await L.click('#listBtn');
-  await L.selectOption('.sheet select >> nth=0', '1.'); await L.selectOption('.sheet select >> nth=2', '.');
-  await L.click('.sheet .btn.primary');
-  eq('список: окно — 1. Пункт.', await outVal(L), '1. Болт М8.\n2. Гайка М8.\n3. Шайба 8, ГОСТ 11371.');
-  eq('список: шаги', await stepLabels(L), ['Список: — …;', 'Список: 1. ….']);
+  await L.click('.ttab[data-g="lines"]');
+  eq('список: сначала «как есть»', await L.$$eval('[data-lk].on', ns => ns.map(n => n.dataset.lk + ':' + n.dataset.lv)), ['m1:keep', 'end:keep', 'cap:keep']);
+  await L.click('[data-lk="m1"][data-lv="—"]');
+  eq('список: маркер —', await outVal(L), '— Болт М8\n— Гайка М8\n— Шайба 8, ГОСТ 11371');
+  await L.click('[data-lk="end"][data-lv=";."]');
+  await L.click('[data-lk="cap"][data-lv="auto"]');
+  eq('список: ; … . и буква по правилу', await outVal(L), '— болт М8;\n— гайка М8;\n— шайба 8, ГОСТ 11371.');
+  eq('список: один шаг, а не три', await stepLabels(L), ['Список: —, ; … ., буква по правилу']);
+  eq('список: подсветка выбранного', await L.$$eval('[data-lk].on', ns => ns.map(n => n.dataset.lk + ':' + n.dataset.lv)), ['m1:—', 'end:;.', 'cap:auto']);
+  await L.click('[data-lk="m1"][data-lv="1."]'); await L.click('[data-lk="end"][data-lv="."]');
+  eq('список: 1. Пункт.', await outVal(L), '1. Болт М8.\n2. Гайка М8.\n3. Шайба 8, ГОСТ 11371.');
+  await L.click('#src'); await L.keyboard.press('Control+z');
+  eq('список: Ctrl+Z отменяет последнее изменение', await outVal(L), '1. Болт М8;\n2. Гайка М8;\n3. Шайба 8, ГОСТ 11371.');
+  // только строчные — у готового списка
+  await setText(L, '1. Старые знаки заменяются;\n2. После «?» знак не ставится;\n3. Пункт получает двоеточие.');
+  await L.click('#steps .linkbtn >> text=Сбросить');
+  await L.click('[data-lk="cap"][data-lv="lower"]');
+  eq('список: только строчные', await outVal(L), '1. старые знаки заменяются;\n2. после «?» знак не ставится;\n3. пункт получает двоеточие.');
+  // «Ещё…»: вложенные 1.1
+  await L.click('#steps .linkbtn >> text=Сбросить');
+  await setText(L, '1. Покрытие:\nа) грунт\nб) эмаль\n2. Маркировать');
+  await L.click('#listMore'); await L.selectOption('.sheet select >> nth=0', '1.1'); await L.click('.sheet .btn.primary');
+  eq('список: «Ещё…» без шага — только запомнить', await stepLabels(L), []);
+  await L.click('[data-lk="m1"][data-lv="1."]');
+  eq('список: «Ещё…» — вложенные 1.1', await outVal(L), '1. Покрытие:\n\t1.1 грунт\n\t1.2 эмаль\n2. Маркировать');
   await lc.close();
 
   /* ---------- телефон ---------- */
