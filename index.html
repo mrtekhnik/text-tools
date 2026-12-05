@@ -542,6 +542,14 @@ body.modal-lock{overflow:hidden}
         <button class="tb" type="button" id="splitBtn" data-id="lines:split" title="Разбить текст по знаку на отдельные строки">Разбить по…</button>
         <button class="tb" type="button" id="affixBtn" data-id="lines:affix" title="Добавить текст в начало и/или конец каждой строки">Префикс / суффикс…</button>
       </div>
+      <div class="tbtns">
+        <span class="rowlbl">Список</span>
+        <button class="tb" type="button" id="listBtn" data-id="lines:list" title="Маркеры (1. 1) а) — •), знаки в конце строк (; и . в последней), первая буква, вложенные пункты, переносы внутри пункта">Оформить список…</button>
+        <button class="tb" type="button" data-lst="tt" data-id="lines:list-tt" title="1. Текст с прописной. — как технические требования на чертеже">1. Пункт.</button>
+        <button class="tb" type="button" data-lst="enum" data-id="lines:list-enum" title="— текст со строчной; последний — с точкой">— пункт;</button>
+        <button class="tb" type="button" data-lst="abc" data-id="lines:list-abc" title="а) текст со строчной; последний — с точкой">а) пункт;</button>
+        <button class="tb" type="button" data-lst="plain" data-id="lines:list-plain" title="Убрать маркеры и знаки в конце, перенесённые строки склеить">Без маркеров</button>
+      </div>
     </div>
     <div class="tgroup" data-g="anon">
       <div class="tlbl gtitle">Обезличить</div>
@@ -809,7 +817,7 @@ body.modal-lock{overflow:hidden}
 (() => {
 'use strict';
 
-const APP_VERSION = '2026-11-28.1';
+const APP_VERSION = '2026-12-05.1';
 const KEY = 'text-tools-v1';          // единственный ключ хранилища этого приложения
 // DOC/WIN — документ и окно, где сейчас показан интерфейс: основное окно или мини-окно поверх всех окон.
 // После переноса в мини-окно элементы живут в его документе, поэтому интерфейс обращается к DOC/WIN, а не к document/window.
@@ -1736,6 +1744,7 @@ function linesOp(t, p) {
     case 'fname': return fileNames(L, o);
     case 'merge': return mergeLines(t);
     case 'filter': return filterLines(t, o);
+    case 'list': return fmtList(t, o);
     case 'joinsep': return joinWithSep(t, o.sep);
     case 'wsep': return wordSep(t, o.sep == null ? '_' : o.sep);
     case 'split': return splitText(t, o.sep);
@@ -1947,6 +1956,100 @@ function colStats(t, sep) {
 /* ---------- склеить и разбить строки ---------- */
 // слова в каждой строке соединить знаком: «Табель Відділ КБ, 05 2026» → «Табель_Відділ_КБ_05_2026».
 // Пробелы, «, », «; » и « - » между словами считаются одним разделителем; дробные 5,5 не трогаются.
+/* ---------- оформить список: маркеры, знаки в конце, первая буква, вложенность, переносы внутри пункта ---------- */
+// o: { m1, m2 — маркер первого и вложенных уровней ('1.', '1)', 'а)', '—', '–', '-', '•', '1.1', 'none', 'keep'),
+//      end — ';.' ',.' '.' 'none' 'keep', cap — 'keep' 'lower' 'upper' 'auto', empty — 'skip' (продолжать нумерацию) | 'restart',
+//      ind — отступ вложенных: 'tab' 'sp' 'none' }
+const LIST_MARK = /^(?:(\d+(?:\.\d+)+)\.?|(\d+)([.)])|([а-яёіїєґa-z])\)|([—–\-•●▪◦·*]))(?=[ \t\u00a0])[ \t\u00a0]*/i;
+// буквы для перечислений без похожих на цифры и неоднозначных: ГОСТ 2.105 и ДСТУ 3008
+const LIST_GLUE = /(?:^|\s)(?:в|во|на|и|й|і|з|із|зі|с|со|к|ко|о|об|от|до|для|по|при|без|та|або|или|чем|що|что|у|из|за|над|под|між|між)$/i;   // строка кончается предлогом или союзом — дальше её продолжение
+const LIST_ABC = { ru: 'абвгдежиклмнпрстуфхцшщэюя', ua: 'абвгдежиклмнпрстуфхцшщюя' };
+const LIST_ABBR = /(?:^|[\s(])(?:т\.[ \u00a0]?[дпе]|т\.[ \u00a0]?н|др|пр|см|рис|табл|стр|г|гг|ул|д|кв|шт|им|и\.о|в\.о|тис|грн|руб|коп)\.$/i;
+function parseListLine(l) {
+  const ind = (l.match(/^[ \t\u00a0]*/)[0]).replace(/\t/g, '    ').length;
+  const s = l.trim(), m = s.match(LIST_MARK);
+  if (!m) return { ind, text: s, style: null };
+  const style = m[1] ? 'hier' : m[2] ? 'num' + m[3] : m[4] ? 'let' : 'dash';
+  return { ind, text: s.slice(m[0].length), style, mraw: m[0].trim(), depth: m[1] ? m[1].split('.').length - 1 : 0 };
+}
+function fmtList(t, o) {
+  const lines = t.split('\n'), P = lines.map(l => (l.trim() ? parseListLine(l) : null));
+  const marked = P.filter(x => x && x.style).length;
+  const ua = /[іїєґ]/i.test(t) && !/[ыэъё]/i.test(t);
+  const term = s => /[.;:!?…]["»”’)]*$/.test(s);
+  const maxLen = Math.max(0, ...lines.map(l => l.trim().length));
+  // 1. строки → пункты: строка без маркера — продолжение предыдущего пункта (перенос), если похоже
+  const out = [], items = [];
+  let cur = null, started = false;
+  P.forEach((p, i) => {
+    if (!p) { out.push({ blank: true }); cur = null; return; }
+    let cont = false;
+    if (!p.style && cur) {
+      const low = /^[a-zа-яёіїєґ0-9(«"]/.test(p.text) && !/^[A-ZА-ЯЁІЇЄҐ]/.test(p.text);
+      // без маркеров осторожнее: перенос — если предыдущая строка длинная (почти во всю ширину), кончается переносом слова или предлогом
+      const prevRaw = lines[i - 1] || '', wrapLike = prevRaw.trim().length >= Math.max(25, maxLen * 0.75) || /[a-zа-яёіїєґ]-$/i.test(cur.text) || LIST_GLUE.test(cur.text);
+      cont = marked >= 2 ? !(term(cur.text) && !low) : !term(cur.text) && low && wrapLike;
+    }
+    if (cont) {
+      cur.text = /[a-zа-яёіїєґ]-$/i.test(cur.text) && /^[a-zа-яёіїєґ]/.test(p.text) ? cur.text.slice(0, -1) + p.text : cur.text + ' ' + p.text;
+      return;
+    }
+    if (marked >= 2 && !p.style && !started) { out.push({ raw: lines[i] }); return; }   // заголовок перед списком — не трогаем
+    started = true;
+    cur = { text: p.text, style: p.style, mraw: p.mraw || '', ind: p.ind, depth: p.depth || 0 };
+    out.push(cur); items.push(cur);
+  });
+  // 2. уровни: по отступам, иначе по «1.1», иначе по смене вида маркера (1. → а) — вложенный)
+  const inds = [...new Set(items.map(x => x.ind))].sort((a, b) => a - b);
+  if (inds.length > 1) items.forEach(x => { x.lv = inds.indexOf(x.ind); });
+  else if (items.some(x => x.style === 'hier')) items.forEach(x => { x.lv = x.style === 'hier' ? x.depth : 0; });
+  else { const seen = []; items.forEach(x => { if (!x.style) { x.lv = seen.length ? Math.max(0, seen.length - 1) : 0; return; } let k = seen.indexOf(x.style); if (k < 0) { seen.push(x.style); k = seen.length - 1; } seen.length = k + 1; x.lv = k; }); }
+  // уровень не может прыгать больше чем на 1
+  items.forEach((x, i) => { const prev = i ? items[i - 1].lv : -1; if (x.lv > prev + 1) x.lv = prev + 1; });
+  // 3. номера, знаки, буквы
+  const abc = LIST_ABC[ua ? 'ua' : 'ru'];
+  const letter = n => (n <= abc.length ? abc[n - 1] : abc[(n - 1) % abc.length].repeat(Math.ceil(n / abc.length)));
+  const markOf = (m, n, path, x) => {
+    switch (m) {
+      case '1.': return n + '.';
+      case '1)': return n + ')';
+      case 'а)': return letter(n) + ')';
+      case '1.1': return path.join('.');
+      case 'none': return '';
+      case 'keep': return x.mraw;   // маркер как был
+      default: return m;   // — – - •
+    }
+  };
+  let cnt = [];
+  const groups = [[]];
+  out.forEach(x => { if (x.blank) { if (o.empty === 'restart') { cnt = []; groups.push([]); } return; } if (x.text == null) return;
+    cnt.length = x.lv + 1; cnt[x.lv] = (cnt[x.lv] || 0) + 1; x.path = cnt.slice(); groups[groups.length - 1].push(x); });
+  groups.forEach(g => g.forEach((x, i) => { x.parent = i + 1 < g.length && g[i + 1].lv > x.lv; x.last = i === g.length - 1; }));
+  return out.map(x => {
+    if (x.blank) return '';
+    if (x.raw != null) return x.raw;
+    const m = x.lv ? o.m2 : o.m1;
+    const mk = markOf(m, x.path[x.lv], x.path, x);
+    let s = x.text;
+    // знак в конце: старый убираем (кроме сокращений вроде «т. д.» и «…», «?», «!»)
+    if (o.end !== 'keep') {
+      const abbr = LIST_ABBR.test(s.replace(/["»”’)]+$/, ''));
+      const stop = /(?:[?!…]|\.\.\.)["»”’)]*$/;   // вопрос, восклицание, многоточие — знак не меняем
+      if (!stop.test(s)) s = s.replace(/[ \t\u00a0]*[;,:]+(["»”’)]*)$/, '$1').replace(abbr ? /$^/ : /(?<!\.)\.(["»”’)]*)$/, '$1');
+      if (o.end !== 'none' && !stop.test(s)) {
+        const e = x.parent ? ':' : o.end === '.' || x.last ? '.' : o.end[0];
+        s = abbr && e === '.' ? s : s + e;
+      }
+    }
+    // первая буква
+    // «по правилу»: после «1.» и «1.1» — с прописной, после «1)», «а)», тире и точки-маркера — со строчной
+    const cap = o.cap === 'auto' ? (m === '1.' || m === '1.1' ? 'upper' : m === 'none' || m === 'keep' ? 'keep' : 'lower') : o.cap;
+    if (cap === 'upper') s = s.replace(/^([«"(]*)(\p{Ll})/u, (a, q, c) => q + c.toUpperCase());
+    if (cap === 'lower') s = s.replace(/^([«"(]*)(\p{Lu})(?=\p{Ll})/u, (a, q, c) => q + c.toLowerCase());
+    const pad = x.lv ? (o.ind === 'tab' ? '\t'.repeat(x.lv) : o.ind === 'sp' ? '    '.repeat(x.lv) : '') : '';
+    return pad + (mk ? mk + ' ' : '') + s;
+  }).join('\n');
+}
 function wordSep(t, sep) { return t.split('\n').map(x => x.trim().replace(/[ \t\u00a0]*[,;][ \t\u00a0]+|[ \t\u00a0]+(?:[-–—_][ \t\u00a0]+)?/g, sep)).join('\n'); }
 function joinWithSep(t, sep) { return t.split('\n').map(x => x.trim()).filter(Boolean).join(sep == null ? ', ' : sep); }
 function splitText(t, sep) {
@@ -2584,6 +2687,7 @@ function load() {
             fname: { tpl: typeof (u.fname || {}).tpl === 'string' ? u.fname.tpl : d.ui.fname.tpl, start: (u.fname || {}).start ?? 1, us: !!(u.fname || {}).us },
             histOn: u.histOn !== false, diffMode: u.diffMode === 'lines' ? 'lines' : 'words',
             deskWidth: u.deskWidth === 0 ? 0 : Math.max(900, Math.min(2560, +u.deskWidth || 1240)), hl: !!u.hl,
+            list: u.list && typeof u.list === 'object' ? Object.fromEntries(['m1', 'm2', 'end', 'cap', 'empty', 'ind'].filter(k => typeof u.list[k] === 'string').map(k => [k, u.list[k]])) : null,
             filter: { q: String((u.filter || {}).q || ''), keep: (u.filter || {}).keep !== false, cs: !!(u.filter || {}).cs, re: !!(u.filter || {}).re },
             cmp: { byCol: !!(u.cmp || {}).byCol, col: Math.max(1, +(u.cmp || {}).col || 1), ci: (u.cmp || {}).ci !== false },
             anonOpt: Object.fromEntries(['fio', 'tel', 'email', 'acc', 'code'].map(k => [k, (u.anonOpt || {})[k] !== false])), anonWords: typeof u.anonWords === 'string' ? u.anonWords : '',
@@ -2699,6 +2803,7 @@ function stepLabel(s) {
     : s.type === 'lines' && s.p && s.p.k === 'wsep' ? (s.p.sep ? 'Слова через «' + cut(s.p.sep, 8) + '»' : 'Слова слитно')
     : s.type === 'lines' && s.p && s.p.k === 'joinsep' ? 'Склеить через «' + cut(s.p.sep, 8) + '»'
     : s.type === 'lines' && s.p && s.p.k === 'split' ? 'Разбить по «' + cut(s.p.sep, 8) + '»'
+    : s.type === 'lines' && s.p && s.p.k === 'list' ? listLabel(s.p)
     : s.type === 'lines' && s.p && s.p.k === 'filter' ? (s.p.keep ? 'Оставить' : 'Убрать') + ' строки с «' + cut(s.p.q, 14) + '»'
     : s.type === 'anon' ? (s.p.k === 'back' ? 'Вернуть данные' : 'Скрыть данные')
     : s.type === 'cols' ? colLabel(s.p)
@@ -3664,6 +3769,9 @@ async function editStep(i) {
     if (!v) return;
     if (s.p.k === 'split' && !v.sep) { toast('Укажите знак', true); return; }
     p = { k: s.p.k, sep: v.sep };
+  } else if (s.type === 'lines' && s.p && s.p.k === 'list') {
+    const v = await listDialog(s.p); if (!v) return;
+    p = { k: 'list', ...v };
   } else if (s.type === 'lines' && s.p && s.p.k === 'filter') {
     const v = await formDialog('Фильтр строк', [
       { key: 'q', label: 'Слово, часть слова или маска. Несколько — через «;»', value: s.p.q },
@@ -3780,6 +3888,7 @@ const KW = {
   fio: 'фио инициалы фамилия имя отчество', dim: 'размеры', 'dim:x': 'умножить крестик размер', 'dim:dia': 'диаметр', 'dim:sym': 'плюс минус градус допуск',
   'lines:merge': 'свести сложить количество одинаковые позиции спецификация заявка сумма', 'lines:filter': 'фильтр оставить убрать строки содержащие поиск', 'lines:cmp': 'сравнить списки разница excel',
   'fix:md': 'ответ ии нейросеть chatgpt claude markdown разметка звездочки', anon: 'обезличить скрыть личные данные ии нейросеть персональные', 'anon:back': 'вернуть данные',
+  'lines:list': 'оформить список маркеры нумерация перечисление точка с запятой пункты вложенные', 'lines:list-tt': 'технические требования пункты точка нумерация', 'lines:list-enum': 'перечисление тире точка с запятой', 'lines:list-abc': 'буквы а) б) в) перечисление', 'lines:list-plain': 'убрать маркеры нумерацию без маркеров',
   'lines:wsep_': 'подчёркивание подчеркивание нижнее соединить слова пробелы имя файла табель', 'lines:wsep-': 'дефис соединить слова пробелы', 'lines:wsep0': 'слитно убрать пробелы между словами', 'lines:wsep': 'соединить слова свой знак разделитель',
   'dim:mm2m': 'миллиметры метры', 'dim:m2mm': 'метры миллиметры', 'lines:join': 'склеить объединить в строку через запятую', 'lines:split': 'разбить разделить на строки столбик'
 };
@@ -4434,6 +4543,38 @@ src.addEventListener('scroll', () => { if (!marksBox.hidden) marksIn.style.trans
 if ('ResizeObserver' in window) new ResizeObserver(() => { if (!marksBox.hidden) placeMarks(); }).observe(src);
 winOn('resize', () => { if (!marksBox.hidden) placeMarks(); });
 renderMarks();
+
+/* ---------- Строки: оформить список ---------- */
+const LIST_PRESETS = {
+  tt: { m1: '1.', m2: '1.1', end: '.', cap: 'auto', empty: 'skip', ind: 'tab' },
+  enum: { m1: '—', m2: '•', end: ';.', cap: 'auto', empty: 'skip', ind: 'tab' },
+  abc: { m1: 'а)', m2: '—', end: ';.', cap: 'auto', empty: 'skip', ind: 'tab' },
+  plain: { m1: 'none', m2: 'none', end: 'none', cap: 'keep', empty: 'skip', ind: 'none' } };
+async function listDialog(cur) {
+  const c = Object.assign({}, LIST_PRESETS.enum, cur || state.ui.list || {});
+  const MK = [['1.', '1.  2.  3.'], ['1)', '1)  2)  3)'], ['а)', 'а)  б)  в)'], ['—', '—  тире'], ['–', '–  короткое тире'], ['-', '-  дефис'], ['•', '•  точка-маркер'], ['none', 'без маркера'], ['keep', 'не менять']];
+  const v = await formDialog('Оформить список', [
+    { key: 'm1', label: 'Маркер пунктов', type: 'select', value: c.m1, options: MK },
+    { key: 'm2', label: 'Маркер вложенных пунктов', type: 'select', value: c.m2, options: [['1.1', '1.1  1.2  (номер родителя)'], ...MK] },
+    { key: 'end', label: 'Знак в конце строк', type: 'select', value: c.end, options: [[';.', '; у всех, . у последнего'], [',.', ', у всех, . у последнего'], ['.', '. у всех'], ['none', 'убрать знаки'], ['keep', 'не менять']] },
+    { key: 'cap', label: 'Первая буква', type: 'select', value: c.cap, options: [['auto', 'по правилу: после «1.» — прописная, иначе строчная'], ['upper', 'прописная'], ['lower', 'строчная'], ['keep', 'не менять']] },
+    { key: 'empty', label: 'Пустая строка', type: 'select', value: c.empty, options: [['skip', 'нумерация продолжается'], ['restart', 'новый список — нумерация с начала']] },
+    { key: 'ind', label: 'Отступ вложенных пунктов', type: 'select', value: c.ind, options: [['tab', 'табуляция'], ['sp', '4 пробела'], ['none', 'без отступа']] }], 'Применить',
+    { msg: 'Старые маркеры (1. 2) а) - • —) и знаки в конце заменяются. Строка без маркера — продолжение предыдущего пункта (перенос из PDF или Word). Вложенность — по отступу, по номерам 1.1 или по смене маркера (1. → а)). Пункт, за которым идут вложенные, получает двоеточие.' });
+  if (!v) return null;
+  return { m1: v.m1, m2: v.m2, end: v.end, cap: v.cap, empty: v.empty, ind: v.ind };
+}
+function listLabel(p) {
+  const mk = { none: 'без маркера', keep: '' }[p.m1] ?? p.m1;
+  const end = { ';.': ' …;', ',.': ' …,', '.': ' ….', none: '', keep: '' }[p.end];
+  return 'Список: ' + (mk + end).trim();
+}
+bindCmd($('#listBtn'), async sel => {
+  const v = await listDialog(); if (!v) return;
+  state.ui.list = v; save();
+  doOp('lines', { k: 'list', ...v }, sel);
+});
+DOC.querySelectorAll('[data-lst]').forEach(b => bindCmd(b, sel => doOp('lines', { k: 'list', ...LIST_PRESETS[b.dataset.lst] }, sel)));
 
 /* ---------- Строки: фильтр ---------- */
 bindCmd($('#filterBtn'), async sel => {

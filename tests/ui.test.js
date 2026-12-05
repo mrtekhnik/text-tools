@@ -71,6 +71,19 @@ const stepLabels = page => page.$$eval('#steps .step', ns => ns.map(n => n.first
   await d.keyboard.press('Escape');
   await d.screenshot({path: OUT + '/pc-1.png'});
 
+  // список: готовый вариант и окно «Оформить список…» (отдельная вкладка браузера — без чужих шагов)
+  const lc = await browser.newContext({viewport: {width: 1400, height: 900}}); const L = await lc.newPage(); watch(L, 'list');
+  await L.goto(URL); await L.waitForSelector('#tools .ttab');
+  await setText(L, '- Болт М8\n- Гайка М8\n- Шайба 8, ГОСТ\n11371');
+  await L.click('.ttab[data-g="lines"]'); await L.click('[data-lst="enum"]');
+  eq('список: — пункт;', await outVal(L), '— болт М8;\n— гайка М8;\n— шайба 8, ГОСТ 11371.');
+  await L.click('#listBtn');
+  await L.selectOption('.sheet select >> nth=0', '1.'); await L.selectOption('.sheet select >> nth=2', '.');
+  await L.click('.sheet .btn.primary');
+  eq('список: окно — 1. Пункт.', await outVal(L), '1. Болт М8.\n2. Гайка М8.\n3. Шайба 8, ГОСТ 11371.');
+  eq('список: шаги', await stepLabels(L), ['Список: — …;', 'Список: 1. ….']);
+  await lc.close();
+
   /* ---------- телефон ---------- */
   const phone = await browser.newContext({viewport: {width: 393, height: 780}, deviceScaleFactor: 2.75, isMobile: true, hasTouch: true});
   const p = await phone.newPage(); watch(p, 'phone');
