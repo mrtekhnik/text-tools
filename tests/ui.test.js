@@ -118,6 +118,57 @@ const stepLabels = page => page.$$eval('#steps .step', ns => ns.map(n => n.first
   await p.screenshot({path: OUT + '/phone-1.png'});
   await phone.close();
 
+  /* ---------- системная «Назад» на телефоне: закрывает окна, а не приложение ---------- */
+  if (HOST) {
+    const bc = await browser.newContext({viewport: {width: 393, height: 780}, deviceScaleFactor: 2.75, isMobile: true, hasTouch: true});
+    const bp = await bc.newPage(); watch(bp, 'back');
+    await bp.goto('about:blank'); await bp.goto(HOST);   // about:blank — как плитки лаунчера
+    const bf = bp.frameLocator('#app');
+    await bf.locator('#tools .ttab').first().waitFor();
+    const fr = () => bp.frames().find(f => f.url().includes('index.html'));
+    const sheets = () => fr().evaluate(() => document.querySelectorAll('.sheet').length);
+    const back = async () => { await bp.goBack().catch(() => {}); await bp.waitForTimeout(150); };
+    eq('назад: во врезке при запуске записей нет', await bp.evaluate(() => history.length), 2);
+    await bf.locator('#menuBtn').tap();
+    eq('назад: меню открыто', await sheets(), 1);
+    await back();
+    eq('назад: «Назад» закрыл меню', [await sheets(), bp.url()], [0, HOST]);
+    // меню → настройки (окно сменилось другим) → «Назад» закрывает настройки
+    await bf.locator('#menuBtn').tap(); await bf.locator('.sheet .btn >> text=Оформление и настройки…').tap();
+    eq('назад: настройки открыты', await sheets(), 1);
+    await back();
+    eq('назад: «Назад» закрыл настройки', [await sheets(), bp.url()], [0, HOST]);
+    // окно поверх окна: меню → справка (в справке своё окно), «Назад» — по одному
+    await bf.locator('#menuBtn').tap(); await bf.locator('.sheet .btn >> text=Найти команду').tap();
+    eq('назад: поиск команды открыт', await sheets(), 1);
+    await back();
+    eq('назад: поиск закрыт', [await sheets(), bp.url()], [0, HOST]);
+    // кнопка «Закрыть» снимает запись: потом «Назад» сразу к плиткам
+    await bf.locator('#menuBtn').tap(); await bf.locator('.sheet .btn >> text=Закрыть').tap(); await bp.waitForTimeout(200);
+    eq('назад: «Закрыть» — окно закрыто', await sheets(), 0);
+    // список вкладок ▲
+    await bf.locator('#tabMenuBtn').tap();
+    eq('назад: список вкладок открыт', await fr().evaluate(() => !!document.querySelector('#tabPop')), true);
+    await back();
+    eq('назад: «Назад» закрыл список вкладок', [await fr().evaluate(() => !!document.querySelector('#tabPop')), bp.url()], [false, HOST]);
+    // режим «Править»
+    await bf.locator('#editBtn').tap();
+    eq('назад: режим «Править»', await fr().evaluate(() => document.body.classList.contains('editing')), true);
+    await back();
+    eq('назад: «Назад» вышел из «Править»', [await fr().evaluate(() => document.body.classList.contains('editing')), bp.url()], [false, HOST]);
+    // окно с вопросом (formDialog): «Назад» = «Отмена», шаг не добавляется
+    await fr().evaluate(() => { const s = document.querySelector('#src'); s.value = 'а б'; s.dispatchEvent(new Event('input')); });
+    await bf.locator('#tabMenuBtn').tap(); await bf.locator('#tabPop .tabpi >> text=Имена файлов').tap(); await bp.waitForTimeout(200);
+    await bf.locator('#wsepOwn').tap();
+    eq('назад: окно «Свой знак»', await sheets(), 1);
+    await back();
+    eq('назад: «Назад» = «Отмена»', [await sheets(), await fr().evaluate(() => document.querySelectorAll('#steps .step').length)], [0, 0]);
+    // с главного экрана — с первого нажатия к плиткам
+    await back();
+    eq('назад: с главного экрана — сразу к плиткам', bp.url(), 'about:blank');
+    await bc.close();
+  }
+
   /* ---------- мини-окно поверх всех окон ---------- */
   const pcm = await browser.newContext({viewport: {width: 1280, height: 720}, colorScheme: 'light', permissions: ['clipboard-read', 'clipboard-write']});
   await pcm.addInitScript(FAKE_PIP);

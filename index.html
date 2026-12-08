@@ -822,7 +822,7 @@ body.modal-lock{overflow:hidden}
 (() => {
 'use strict';
 
-const APP_VERSION = '2026-12-05.2';
+const APP_VERSION = '2026-12-08.1';
 const KEY = 'text-tools-v1';          // единственный ключ хранилища этого приложения
 // DOC/WIN — документ и окно, где сейчас показан интерфейс: основное окно или мини-окно поверх всех окон.
 // После переноса в мини-окно элементы живут в его документе, поэтому интерфейс обращается к DOC/WIN, а не к document/window.
@@ -2742,15 +2742,49 @@ function toast(msg, level) {
   t.textContent = msg; t.className = 'show' + (bad ? ' bad' : '');
   clearTimeout(toastT); toastT = setTimeout(() => { t.className = ''; }, bad ? 2600 : 1400);
 }
+/* ---------- системная «Назад» (Android): закрывает открытые окна, а не приложение ----------
+   Каждый открытый слой (окно, список вкладок ▲, режим «Править») — запись в истории, только в ответ на касание.
+   «Назад» → popstate → закрыть верхний слой. Закрытие кнопкой → history.back() (запись снимается, popstate пропускается).
+   Запись-«пол» при запуске не ставится: с главного экрана «Назад» сразу ведёт из приложения (в лаунчере — к плиткам). */
+const nav = { stack: [], pend: 0, ignore: 0, fromPop: false, queue: [] };
+function navOpen(layer) {
+  if (DOC !== document || nav.stack.includes(layer)) return;       // в мини-окне ПК кнопки «Назад» нет
+  if (nav.pend > 0) { nav.pend--; nav.stack.push(layer); return; } // окно сменилось другим — запись та же
+  const ua = navigator.userActivation; if (ua && !ua.isActive) return;   // только в ответ на касание
+  if (nav.ignore > 0) { if (!nav.queue.includes(layer)) nav.queue.push(layer); return; }   // запись поставится после history.back()
+  try { history.pushState({ ttLayer: 1 }, ''); nav.stack.push(layer); } catch (e) { /* без истории — просто окно */ }
+}
+function navClosed(layer) {
+  if (nav.fromPop) return;
+  const q = nav.queue.indexOf(layer); if (q >= 0) { nav.queue.splice(q, 1); return; }
+  const i = nav.stack.lastIndexOf(layer); if (i < 0) return;
+  nav.stack.splice(i, 1); nav.pend++;
+  setTimeout(() => { if (nav.pend > 0) { nav.pend--; nav.ignore++; history.back(); } }, 0);
+}
+window.addEventListener('popstate', () => {
+  if (nav.ignore > 0) {
+    nav.ignore--;
+    if (!nav.ignore) for (const l of nav.queue.splice(0)) try { history.pushState({ ttLayer: 1 }, ''); nav.stack.push(l); } catch (e) { /* пропуск */ }
+    return;
+  }
+  const layer = nav.stack.pop(); if (!layer) return;
+  nav.fromPop = true;
+  try {
+    if (typeof layer === 'object') { if (stack.includes(layer)) layer.dismiss(); }   // окно — как «Отмена»
+    else if (layer === 'tabpop') { const p = $('#tabPop'); if (p && p.__close) p.__close(); }
+    else if (layer === 'edit') { if (!src.readOnly) setEdit(false); }
+  } finally { nav.fromPop = false; }
+});
+
 const stack = [];
 function openModal(build) {
   const overlay = h('div', { class: 'overlay' });
   const box = h('div', { class: 'sheet', role: 'dialog', 'aria-modal': 'true' });
   overlay.append(box);
-  const api = { box, close() { overlay.remove(); const i = stack.indexOf(api); if (i >= 0) stack.splice(i, 1); DOC.body.classList.toggle('modal-lock', stack.length > 0); } };
+  const api = { box, close() { if (!overlay.isConnected) return; overlay.remove(); const i = stack.indexOf(api); if (i >= 0) stack.splice(i, 1); DOC.body.classList.toggle('modal-lock', stack.length > 0); navClosed(api); } };
   api.dismiss = () => api.close();
   overlay.addEventListener('mousedown', e => { if (e.target === overlay) api.dismiss(); });
-  stack.push(api); DOC.body.classList.add('modal-lock');
+  stack.push(api); DOC.body.classList.add('modal-lock'); navOpen(api);
   $('#modals').append(overlay);
   build(box, api);
   return api;
@@ -3327,6 +3361,7 @@ function setEdit(on) {
   editLabel();
   // раскладку переключаем сразу: если поле уже было в фокусе, событие focus не придёт
   DOC.body.classList.toggle('editing', on);
+  if (on) navOpen('edit'); else navClosed('edit');
   if (on) {
     // курсор остаётся там, куда вы нажали в тексте; если не нажимали — в конце
     const a = caretKnown ? src.selectionStart : src.value.length, b = caretKnown ? src.selectionEnd : a;
@@ -4254,20 +4289,21 @@ placeTextBtns();
 /* ---------- ▲ в начале вкладок: список всех вкладок ---------- */
 const tabMenuBtn = $('#tabMenuBtn');
 function tabMenu() {
-  const old = $('#tabPop'); if (old) { old.remove(); return; }
+  const old = $('#tabPop'); if (old) { old.__close(); return; }
   const r = tabMenuBtn.getBoundingClientRect();
   const items = [...DOC.querySelectorAll('.ttabs .ttab')].filter(t => !t.hidden);
   let pop = null;
   const outside = e => { if (pop && !pop.contains(e.target) && !tabMenuBtn.contains(e.target)) close(); };
   const key = e => { if (e.key === 'Escape') close(); };
-  const close = () => { if (pop) pop.remove(); pop = null; DOC.removeEventListener('pointerdown', outside, true); DOC.removeEventListener('keydown', key, true); tabMenuBtn.setAttribute('aria-expanded', 'false'); };
+  const close = () => { if (pop) { pop.remove(); navClosed('tabpop'); } pop = null; DOC.removeEventListener('pointerdown', outside, true); DOC.removeEventListener('keydown', key, true); tabMenuBtn.setAttribute('aria-expanded', 'false'); };
   pop = h('div', { class: 'tabpop', id: 'tabPop', role: 'menu' }, ...items.map(t => h('button', { type: 'button', role: 'menuitem', class: 'tabpi' + (t.dataset.g === state.tab ? ' on' : ''),
     onclick() { close(); showTab(t.dataset.g); } }, t.textContent)));
   const innerWidth = WIN.innerWidth, innerHeight = WIN.innerHeight;
   pop.style.left = Math.max(8, Math.min(r.left, innerWidth - 228)) + 'px';
   if (r.top > 220) { pop.style.bottom = (innerHeight - r.top + 6) + 'px'; pop.style.maxHeight = (r.top - 16) + 'px'; }
   else { pop.style.top = (r.bottom + 6) + 'px'; pop.style.maxHeight = (innerHeight - r.bottom - 16) + 'px'; }
-  DOC.body.append(pop);
+  pop.__close = close;
+  DOC.body.append(pop); navOpen('tabpop');
   tabMenuBtn.setAttribute('aria-expanded', 'true');
   const d0 = DOC; setTimeout(() => { if (DOC !== d0) return; DOC.addEventListener('pointerdown', outside, true); DOC.addEventListener('keydown', key, true); }, 0);
   const on = pop.querySelector('.on'); if (on) on.scrollIntoView({ block: 'nearest' });
